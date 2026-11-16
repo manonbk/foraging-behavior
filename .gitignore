@@ -1,0 +1,10 @@
+*.pyc
+__pycache__/
+.vscode/
+.venv/
+
+.env
+
+cufile.log
+
+scripts/live/last_settings.yaml.idea/
