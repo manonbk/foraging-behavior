@@ -1,29 +1,16 @@
-"""
-A02 - HOW LONG do swims and stops last?
-
-    I.   Histograms of stop / swim durations from find_stops (A01's stops.csv / swims.csv).
-    II.  Stops read in the speed table (A01's speed_table.csv): survival and hazard.
-    III. Markov stops: durations of state == 0 episodes in the tracking file
-         (needs a "state" column, e.g. from the HMM fits; skipped if absent).
-
-Survival / hazard (plot_stop_dynamics) is the same for II and III, only the way the durations are
-extracted differs.
-"""
-
-import os
+"""A02 - Stop and swim durations from frame labels; optional HMM-state durations."""
 
 import numpy as np
-import pandas as pd
 import matplotlib.pyplot as plt
 
 from trajectories.magic_loading import magic_load_trajectories
 from trajectories.trajectory_analysis import scale_lengths, segments_from_table
 
-from .common import setup, load_speed_table, bin_duration
+from .common import setup, load_behavior_table, bin_duration, build_bouts
 
 
 #
-# PARTIE 0. HISTOGRAMMES DES DURÉES (stops / swims de find_stops)
+# SWIM / STOP DURATIONS
 #
 
 def histogram_swim_stop_durations(stops, swims, unit="min", only_complete=True, path=None):
@@ -72,22 +59,13 @@ def histogram_swim_stop_durations(stops, swims, unit="min", only_complete=True, 
 #
 
 def stop_durations(df):
-    """Durée (en nombre de bins) de chaque épisode de stop complet.
-    Le premier et le dernier bout de chaque séquence sont exclus (tronqués)."""
-    durations = []
-    for _, seq in df.groupby("seq_index"):
-        seq = seq.sort_values("t")
-        bouts = seq.groupby("bout", sort=False).agg(
-            stop=("stop", "first"),
-            n=("t", "size"),
-        )
-        bouts = bouts.iloc[1:-1]                   # on enlève les bouts tronqués
-        durations.extend(bouts.loc[bouts["stop"].astype(bool), "n"])
-    return np.array(durations, dtype=int)
+    """Durations, in frames, of complete stop bouts."""
+    dt = bin_duration(df)
+    bouts = build_bouts(df, dt)
+    return bouts.loc[
+        bouts["state"].eq("stop") & ~bouts["censored"], "n_frames"
+    ].to_numpy(dtype=int)
 
-#
-# PARTIE II. LES STOPS MARKOVIENS
-#
 
 
 #
@@ -175,20 +153,20 @@ if __name__ == "__main__":
     cfg = setup()
     PLOT_DIR, FPS, PIXEL_SIZE_UM = cfg.plot_dir, cfg.fps, cfg.pixel_size_um
 
-    # 0. histograms of durations (stops.csv / swims.csv written by A01)
-    stops_path, swims_path = f"{PLOT_DIR}/stops.csv", f"{PLOT_DIR}/swims.csv"
-    if os.path.exists(stops_path) and os.path.exists(swims_path):
-        stops = pd.read_csv(stops_path).to_dict("records")
-        swims = pd.read_csv(swims_path).to_dict("records")
-        histogram_swim_stop_durations(stops, swims, only_complete=True, unit="min",
-                                      path=f"{PLOT_DIR}/swim_stop_durations.png")
-        histogram_swim_stop_durations(stops, swims, only_complete=False, unit="min",
-                                      path=f"{PLOT_DIR}/swim_stop_durations_uncensored.png")
-    else:
-        print("stops.csv / swims.csv not found: run A01_swim_stop.py first. Histograms skipped.")
+    tab = load_behavior_table(PLOT_DIR)
+    bouts = build_bouts(tab, bin_duration(tab))
+    stops = bouts.loc[bouts["state"].eq("stop"), ["dur", "censored"]].rename(
+        columns={"dur": "duration"}
+    ).to_dict("records")
+    swims = bouts.loc[bouts["state"].eq("swim"), ["dur", "censored"]].rename(
+        columns={"dur": "duration"}
+    ).to_dict("records")
+    histogram_swim_stop_durations(stops, swims, only_complete=True, unit="min",
+                                  path=f"{PLOT_DIR}/swim_stop_durations.png")
+    histogram_swim_stop_durations(stops, swims, only_complete=False, unit="min",
+                                  path=f"{PLOT_DIR}/swim_stop_durations_uncensored.png")
 
-    # I. survival / hazard of the stops of the speed table
-    tab = load_speed_table(PLOT_DIR)
+    # Survival / hazard of complete stop bouts
     survival_hazard(stop_durations(tab), bin_duration(tab), "stop_dynamics.png", PLOT_DIR)
 
     # II. survival / hazard of the Markov stops (needs a 'state' column in the tracking file)

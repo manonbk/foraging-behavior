@@ -1,17 +1,16 @@
 """
-A03 - HOW does the speed change? Speed dynamics, all built on the table written by A01_swim_stop.py
-(speed_table.csv). One row = one speed observation (one bin).
+A03 - HOW does the speed change? Speed dynamics from the per-frame table written by A01_swim_stop.py.
+One row = one frame-to-frame displacement.
 Columns: seq_index, id, t, v, logv, stop, swim, bout.
 
     1. find_transitions / plot_transitions : how long does the speed take to go swim <-> stop ?
     2. lagged_pairs / plot_return_map      : v(t+Delta) vs v(t), fixed points
     3. autocorrelation / plot_acf          : autocorrelation of the speed (swim only, stop only, all)
 
-Rows are consecutive bins inside a sequence (seq_index), so shifting by n rows inside a
-sequence is an exact lag of n * bin_duration. Nothing here ever crosses a sequence boundary.
+Rows are consecutive frames inside a sequence (seq_index), so shifting by n rows inside a
+sequence is an exact lag of n / fps. Nothing here ever crosses a sequence boundary.
 
-Detection gaps glued by concatenate_segments are rows with NaN speed: they are kept in the time
-grid and ignored by every average / correlation below.
+Segment starts have no measured speed and are ignored by averages and correlations.
 
 scale="log" works on logv, scale="linear" on v (thresholds included). For the return map and the
 autocorrelation the same switch is the `col` argument ("logv" or "v").
@@ -23,17 +22,12 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import LogNorm
 from scipy.optimize import curve_fit
 
-from .common import setup, load_speed_table, bin_duration, lagged, COL, col_of_scale, scale_of_col
+from .common import setup, load_behavior_table, bin_duration, lagged, COL, col_of_scale, scale_of_col
 
 
 # ---------------------------------------------------
 # 1. TRANSITIONS SWIM <-> STOP
 # ------------------------------------------------------
-# Why not just align on the stop boundaries of find_stops ? Those boundaries come from 2-min
-# windows moved every 30 s, so they are only accurate to tens of seconds. We use them to know
-# WHERE to look (reach_s before/after the boundary, on the stop side), then measure the
-# transition on the speed itself.
-
 def speed_levels(tab, frac=(0.2, 0.8), scale="log"):
     """Typical speed of stops and swims (median of logv, or of v if scale='linear'), and the
     two crossing levels in between. lo/hi sit at `frac` of the gap (20-80 % by default: the
@@ -78,9 +72,8 @@ def find_transitions(tab, frac=(0.2, 0.8), reach_s=60.0, margin_s=10.0, smooth_b
                      scale="log"):
     """One row per swim->stop ('down') and stop->swim ('up') boundary.
 
-    The transition is searched in [boundary - margin, boundary + reach] for 'down' and
-    [boundary - reach, boundary + margin] for 'up' (the true transition lies on the stop side
-    of the boundary found by find_stops), restricted to the two bouts around the boundary.
+    The transition is searched around the frame-level swim/stop boundary, restricted to the
+    two bouts around that boundary.
     The speed is first smoothed by a running median of `smooth_bins` bins (1 = no smoothing).
     It removes isolated spikes but blurs the transition: smooth_bins * bin_duration should stay
     well below the durations you measure, so check the sensitivity (1, 3, 5). The smoothed
@@ -104,7 +97,10 @@ def find_transitions(tab, frac=(0.2, 0.8), reach_s=60.0, margin_s=10.0, smooth_b
     n = len(tab)
 
     s = _smoothed(tab, smooth_bins, col)
-    seq, stop, bout = tab["seq_index"].to_numpy(), tab["stop"].to_numpy(), tab["bout"].to_numpy()
+    seq = tab["seq_index"].to_numpy()
+    stop = tab["stop"].to_numpy(bool)
+    swim = tab["swim"].to_numpy(bool)
+    bout = tab["bout"].to_numpy()
     t, ids = tab["t"].to_numpy(), tab["id"].to_numpy()
 
     change = np.r_[True, bout[1:] != bout[:-1]]          # bouts are contiguous runs of rows
@@ -114,8 +110,9 @@ def find_transitions(tab, frac=(0.2, 0.8), reach_s=60.0, margin_s=10.0, smooth_b
 
     same = np.r_[False, seq[1:] == seq[:-1]]
     prev_stop = np.r_[False, stop[:-1]]
-    boundaries = [("down", np.flatnonzero(same & stop & ~prev_stop)),
-                  ("up",   np.flatnonzero(same & ~stop & prev_stop))]
+    prev_swim = np.r_[False, swim[:-1]]
+    boundaries = [("down", np.flatnonzero(same & stop & prev_swim)),
+                  ("up",   np.flatnonzero(same & swim & prev_stop))]
 
     out = []
     for kind, rows in boundaries:
@@ -185,7 +182,7 @@ def _mean_band(ax, rel, M, color, label):
 
 
 def plot_transitions(tab, ev, reach_s=60.0, path=None):
-    """(a) average log-speed aligned on the find_stops boundary,
+    """(a) average log-speed aligned on the frame-level behavior boundary,
        (b) average aligned on the start of each measured transition,
        (c) distribution of transition durations."""
     colors = {"down": "tab:red", "up": "tab:blue"}
@@ -223,7 +220,7 @@ def plot_transitions(tab, ev, reach_s=60.0, path=None):
         a.set_ylabel(ylab)
         a.legend(frameon=False, fontsize=8)
     ax[0].set_xlabel("time from stop-detection boundary (s)")
-    ax[0].set_title("Aligned on find_stops boundary (all events)")
+    ax[0].set_title("Aligned on behavior boundary (all events)")
     ax[1].set_xlabel("time from start of transition (s)")
     ax[1].set_title("Aligned on measured start (resolved events only)")
     ax[2].set_xlabel("transition duration (s)")
@@ -239,7 +236,7 @@ def plot_transitions(tab, ev, reach_s=60.0, path=None):
 
 def plot_unresolved(tab, ev, max_events=12, path=None):
     """Look at the events for which no clean transition was found: raw (grey) and smoothed
-    log-speed, search window shaded, 'lo' / 'hi' levels dashed, t = 0 at the find_stops boundary.
+    log-speed, search window shaded, 'lo' / 'hi' levels dashed, t = 0 at the behavior boundary.
     Shows whether the real transition is outside the window, the speed never reaches a level,
     or a dip/hesitation breaks the 'last start-level bin' rule."""
     bad = ev[ev["duration"].isna()].head(max_events)
@@ -270,7 +267,7 @@ def plot_unresolved(tab, ev, max_events=12, path=None):
         ax_.tick_params(labelsize=7)
     for ax_ in axes.ravel()[len(bad):]:
         ax_.axis("off")
-    fig.supxlabel("time from find_stops boundary (s)", fontsize=9)
+    fig.supxlabel("time from behavior boundary (s)", fontsize=9)
     fig.supylabel("log10(speed)" if scale == "log" else "speed (um/s)", fontsize=9)
     fig.tight_layout()
     if path is not None:
@@ -385,7 +382,7 @@ def autocorrelation(tab, col="logv", state="swim", max_lag_s=20.0, center="globa
             None             -> all bins, each sequence (seq_index) is one segment
     center: 'global' (one mean for everything), or 'id' (one mean per paramecium).
     max_slow_frac: (state='swim' only) drop swim bouts in which more than this fraction of bins
-            is below the 'lo' speed level, i.e. bouts hiding a stop that find_stops missed.
+            is below the 'lo' speed level.
             A few such bins dominate the variance and fake a very long correlation time.
             The number of dropped bouts is printed. Use None to keep everything.
     Returns lags (s), rho, cnt (number of pairs per lag), n_segments.
@@ -488,7 +485,7 @@ if __name__ == "__main__":
     cfg = setup(need_scales=False)
     PLOT_DIR = cfg.plot_dir
 
-    tab = load_speed_table(PLOT_DIR)
+    tab = load_behavior_table(PLOT_DIR)
     print(f"{len(tab)} observations of {bin_duration(tab):.3f} s, "
           f"{tab['seq_index'].nunique()} sequences")
 

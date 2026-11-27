@@ -44,5 +44,10 @@ python -m behavior_analysis.A05_return
 python -m HMM.HMM_fit
 ```
 
-`A01_swim_stop` writes the tables consumed by the later behavior-analysis scripts
-to the selected recording's `movement_analysis` directory.
+`A01_swim_stop` writes `behavior_table.csv` to the selected recording's
+`movement_analysis` directory. It contains one row per tracking frame, including
+`distance`, per-frame `v`, and `stop` / `swim` labels. A frame is a stop when its
+displacement from the previous consecutive frame of the same track is less than
+20 µm; the first frame of a track segment and frames after detection gaps are
+unclassified. The later behavior-analysis scripts use this same table; separate
+`stops.csv` and `swims.csv` files are not produced.

@@ -17,9 +17,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from trajectories.magic_loading import magic_load_trajectories
-from trajectories.trajectory_analysis import scale_lengths, segments_from_table
-from .common import setup
+from trajectories.trajectory_analysis import segments_from_table
+from .common import load_behavior_table, setup
 
 
 # -------------------------------
@@ -460,7 +459,7 @@ def main():
     if not cfg.filename:
         raise RuntimeError("No tracking file was selected.")
 
-    table = magic_load_trajectories(cfg.filename, link=False)
+    table = load_behavior_table(cfg.plot_dir)
     required = {"id", "frame", "x", "y", "stop", "swim"}
     missing = required - set(table.columns)
     if missing:
@@ -468,8 +467,6 @@ def main():
             "The selected tracking file is missing required columns: "
             f"{sorted(missing)}"
         )
-    scale_lengths(table, cfg.pixel_size_um, cfg.fps)
-
     run_stop_return(table, cfg.fps, cfg.plot_dir)
 
     segments = segments_from_table(table)

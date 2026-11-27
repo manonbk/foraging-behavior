@@ -1,7 +1,7 @@
 """
 A06 - WHAT happens between swims and stops?
 
-Reads the bout table built from speed_table.csv (written by A01) and analyzes:
+Reads frame-level behavior_table.csv (written by A01), builds the swim/stop bouts, and analyzes:
     1. stop / swim bout-duration distributions
     2. correlations between successive interval durations
     3. autocorrelation of log interval durations, with an individual/state effect control
@@ -17,7 +17,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from scipy.stats import pearsonr, spearmanr
 
-from .common import setup, load_speed_table, bin_duration
+from .common import setup, load_behavior_table, bin_duration, build_bouts
 
 
 # ----------------------------------------------------------------------
@@ -25,35 +25,15 @@ from .common import setup, load_speed_table, bin_duration
 # ----------------------------------------------------------------------
 
 def prepare_bouts(tab):
-    """Build one row per swim / stop bout from A01's speed table."""
-    df = tab.copy()
-    dt = bin_duration(df)
+    """Build one row per swim / stop bout from A01's per-frame table."""
+    dt = bin_duration(tab)
     print(f"Durée d'un bin estimée : {dt:.4g} s")
-
-    df["state"] = np.select(
-        [df["stop"].astype(bool), df["swim"].astype(bool)],
-        ["stop", "swim"],
-        default="other",
-    )
-
-    grp_rows = df.groupby(["seq_index", "bout"], sort=False)
-    bouts = grp_rows.agg(
-        id=("id", "first"),
-        state=("state", "first"),
-        t_start=("t", "min"),
-        n_bins=("t", "size"),
-        v_mean=("v", "mean"),
-    ).reset_index()
-    bouts["dur"] = bouts["n_bins"] * dt
+    bouts = build_bouts(tab, dt)
     bouts = bouts.sort_values(["seq_index", "t_start"]).reset_index(drop=True)
 
     grp = bouts.groupby("seq_index", sort=False)
     bouts["rank"] = grp.cumcount()
     bouts["n_in_seq"] = grp["rank"].transform("size")
-    bouts["censored"] = (
-        (bouts["rank"] == 0)
-        | (bouts["rank"] == bouts["n_in_seq"] - 1)
-    )
 
     for col in ("state", "dur", "censored"):
         bouts[f"prev_{col}"] = grp[col].shift(1)
@@ -254,7 +234,7 @@ def main():
     cfg = setup(need_scales=False)
     plot_dir = cfg.plot_dir
 
-    tab = load_speed_table(plot_dir)
+    tab = load_behavior_table(plot_dir)
     bouts = prepare_bouts(tab)
 
     bouts_path = os.path.join(plot_dir, "interval_bouts.csv")

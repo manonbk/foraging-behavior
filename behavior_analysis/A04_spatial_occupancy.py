@@ -1,8 +1,8 @@
 """
 A04 - WHERE are the swims and stops? Occupancy heatmaps of all positions, of swims or of stops.
 
-Reads speed_table.csv (A01) and copies swim / stop onto the per-frame tracking table, so the
-three maps share exactly the same bins. Outputs go to <data folder>/movement_analysis/spatial_occupancy/.
+Reads the per-frame behavior_table.csv written by A01. Outputs go to
+<data folder>/movement_analysis/spatial_occupancy/.
 """
 
 import os
@@ -12,11 +12,7 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
-from trajectories.magic_loading import magic_load_trajectories
-from trajectories.trajectory_analysis import scale_lengths
-
-from .common import setup, load_speed_table, bin_duration
-from .speed_core import add_speed_columns_to_frames
+from .common import setup, load_behavior_table
 
 BIN_SIZE_UM = 10
 SMOOTHING_MODE = "hist"  # or "hist_gauss"
@@ -153,25 +149,13 @@ def plot_heatmap(grid_df, label, path):
 
 # ----------------------------------------------------------------------
 def main():
-    """ STEP 1 : GET DATA and scale lengths"""
-    cfg = setup()
-    FPS, PIXEL_SIZE_UM = cfg.fps, cfg.pixel_size_um
-    df = magic_load_trajectories(cfg.filename, link=False)
-    scale_lengths(df, PIXEL_SIZE_UM, FPS)
+    cfg = setup(need_scales=False)
+    df = load_behavior_table(cfg.plot_dir)
+    print(f"Loaded frame rows: {len(df):,}")
 
-    """ STEP 2 : ADD swim / stop (from the speed table written by A01)"""
-    tab = load_speed_table(cfg.plot_dir)
-    dt = 1 / FPS
-    bin_frames = int(round(bin_duration(tab) / dt))
-    df = add_speed_columns_to_frames(df, tab, dt, bin_frames)
-    print(f"Loaded rows: {len(df):,}")
-    print(f"Columns: {list(df.columns)}")
-
-    """ STEP 3 : CREATE OUTPUT FOLDER"""
     PLOT_DIR = os.path.join(cfg.plot_dir, "spatial_occupancy")
     os.makedirs(PLOT_DIR, exist_ok=True)
 
-    """ STEP 4 : spatial occupancy (global, swims, stops)"""
     for label in ["all", "swim", "stop"]:
         grid_path = os.path.join(PLOT_DIR, f"density_grid_{label}.tsv")
         plot_path = os.path.join(PLOT_DIR, f"spatial_occupancy_{label}.png")
