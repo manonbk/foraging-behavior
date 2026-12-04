@@ -474,7 +474,11 @@ def main():
     for k, piece in enumerate(iter_pieces(segments)):
         rows += process_piece(piece, cfg.fps, k)
     if not rows:
-        raise SystemExit("Aucun départ valide trouvé (horizons trop longs ? min-stop trop grand ?)")
+        print(
+            "No stop-to-swim departures found. Track-level stop/swim labels assign one state "
+            "per Trackpy trajectory, so this transition-based return analysis is not applicable."
+        )
+        return
 
     df = pd.DataFrame(rows)
     df.to_csv(os.path.join(cfg.plot_dir, f"{OUT}_events.csv"), index=False)

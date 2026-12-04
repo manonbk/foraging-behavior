@@ -20,12 +20,18 @@ Pour ajouter un autre K ou un autre type d'état, il suffit de modifier la parti
 import os
 import json
 import numpy as np
-from numba import njit
 from scipy.optimize import minimize
 from scipy.stats import norm, rayleigh
 import matplotlib.pyplot as plt
 
 from .HMM_fit import plot_speed_vs_states
+from .hmm_core import (
+    forward_loglik,
+    stationary,
+    transition_matrix,
+    transition_powers,
+    viterbi,
+)
 from interface import ask_open_tracking_file, guess_or_ask_fps_and_pixelsize
 from trajectories.magic_loading import magic_load_trajectories, magic_save_trajectories
 from trajectories.trajectory_analysis import scale_lengths
@@ -48,24 +54,6 @@ STATE_NAMES = {
 #    -> toujours croissants, donc pas d'échange d'étiquettes entre arret1 et arret2.
 #  - transitions : softmax sur chaque ligne (diagonale de logit 0). Contrairement à des
 #    sigmoïdes indépendantes, ça garantit que chaque ligne est une vraie loi de probabilité.
-
-def transition_matrix(logits, K):
-    L = np.zeros((K, K))
-    L[~np.eye(K, dtype=bool)] = logits  # hors-diagonale, ligne par ligne
-    E = np.exp(L - L.max(axis=1, keepdims=True))
-    return E / E.sum(axis=1, keepdims=True)
-
-
-def stationary(A):
-    """Distribution stationnaire : pi A = pi, sum(pi) = 1."""
-    K = len(A)
-    M = A.T - np.eye(K)
-    M[-1] = 1.0
-    b = np.zeros(K)
-    b[-1] = 1.0
-    pi = np.clip(np.linalg.solve(M, b), 1e-300, None)
-    return pi / pi.sum()
-
 
 def unpack(theta, K):
     n_ray = K - 1
@@ -108,72 +96,6 @@ def initial_theta(xv, K):
 
 
 # ------------------------------------------------------------------
-# Algorithmes HMM génériques (forward et Viterbi), accélérés par numba
-# Une seule séquence ; gidx[t] = indice dans la table des puissances de A
-# pour passer de l'observation t-1 à t (0 = on repart de la loi stationnaire).
-# ------------------------------------------------------------------
-def transition_powers(A, pi, max_gap):
-    """Table P[g] = A^g pour g = 1..max_gap ; P[0] = matrice « stationnaire » (lignes = pi),
-    utilisée pour les trous trop longs (on repart de la loi stationnaire)."""
-    K = len(pi)
-    P = np.empty((max_gap + 1, K, K))
-    P[0] = np.tile(pi, (K, 1))
-    P[1] = A
-    for g in range(2, max_gap + 1):
-        P[g] = P[g - 1] @ A
-    return P
-
-
-@njit(cache=True)
-def forward_loglik(logB, gidx, Apow, pi):
-    N, K = logB.shape
-    total = 0.0
-    alpha = np.zeros(K)
-    for t in range(N):
-        b = logB[t]
-        m = b.max()
-        new = np.zeros(K)
-        for j in range(K):
-            if t == 0:
-                prior = pi[j]
-            else:
-                prior = 0.0
-                for i in range(K):
-                    prior += alpha[i] * Apow[gidx[t], i, j]
-            new[j] = prior * np.exp(b[j] - m)
-        s = new.sum()
-        alpha = new / s
-        total += np.log(s) + m
-    return total
-
-
-@njit(cache=True)
-def viterbi(logB, gidx, logApow, logpi):
-    N, K = logB.shape
-    delta = np.empty((N, K))
-    psi = np.zeros((N, K), np.int64)
-    delta[0] = logpi + logB[0]
-    for t in range(1, N):
-        for j in range(K):
-            best = -np.inf
-            arg = 0
-            for i in range(K):
-                v = delta[t - 1, i] + logApow[gidx[t], i, j]
-                if v > best:
-                    best = v
-                    arg = i
-            delta[t, j] = best + logB[t, j]
-            psi[t, j] = arg
-    states = np.zeros(N, np.int64)
-    s = np.argmax(delta[N - 1])
-    states[N - 1] = s
-    for t in range(N - 2, -1, -1):
-        s = psi[t + 1, s]
-        states[t] = s
-    return states
-
-
-# ------------------------------------------------------------------
 # Fit
 # ------------------------------------------------------------------
 def fit_hmm_homemade(df, K=2, dt=1.0, save_dir=None, max_gap=10):
@@ -205,7 +127,12 @@ def fit_hmm_homemade(df, K=2, dt=1.0, save_dir=None, max_gap=10):
     def neg_loglik(theta):
         _, _, _, _, A, pi = unpack(theta, K)
         Apow = transition_powers(A, pi, max_gap)
-        return -forward_loglik(emission_logprob(x, tau, theta, K), gidx, Apow, pi) / len(x)
+        return -forward_loglik(
+            emission_logprob(x, tau, theta, K),
+            gidx,
+            np.log(Apow),
+            np.log(pi),
+        ) / len(x)
 
     xv = x[~np.isnan(x)]
     res = minimize(neg_loglik, initial_theta(xv, K), method='L-BFGS-B')

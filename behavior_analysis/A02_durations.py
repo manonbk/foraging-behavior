@@ -1,4 +1,4 @@
-"""A02 - Stop and swim durations from frame labels; optional HMM-state durations."""
+"""A02 - Stop and swim trajectory durations; optional HMM-state durations."""
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 from trajectories.magic_loading import magic_load_trajectories
 from trajectories.trajectory_analysis import scale_lengths, segments_from_table
 
-from .common import setup, load_behavior_table, bin_duration, build_bouts
+from .common import setup, load_behavior_table, bin_duration
 
 
 #
@@ -55,16 +55,16 @@ def histogram_swim_stop_durations(stops, swims, unit="min", only_complete=True, 
 
 
 #
-# PARTIE I. LES STOPS DE A01 (table de vitesse)
+# STOP TRACK DURATIONS FROM A01
 #
 
 def stop_durations(df):
-    """Durations, in frames, of complete stop bouts."""
-    dt = bin_duration(df)
-    bouts = build_bouts(df, dt)
-    return bouts.loc[
-        bouts["state"].eq("stop") & ~bouts["censored"], "n_frames"
-    ].to_numpy(dtype=int)
+    """Durations, in frames, of Trackpy trajectories classified as stops."""
+    tracks = df.groupby("id", sort=False).agg(
+        stop=("stop", "first"),
+        duration_frames=("track_duration_frames", "first"),
+    )
+    return tracks.loc[tracks["stop"], "duration_frames"].to_numpy(dtype=int)
 
 
 
@@ -154,19 +154,25 @@ if __name__ == "__main__":
     PLOT_DIR, FPS, PIXEL_SIZE_UM = cfg.plot_dir, cfg.fps, cfg.pixel_size_um
 
     tab = load_behavior_table(PLOT_DIR)
-    bouts = build_bouts(tab, bin_duration(tab))
-    stops = bouts.loc[bouts["state"].eq("stop"), ["dur", "censored"]].rename(
-        columns={"dur": "duration"}
-    ).to_dict("records")
-    swims = bouts.loc[bouts["state"].eq("swim"), ["dur", "censored"]].rename(
-        columns={"dur": "duration"}
-    ).to_dict("records")
+    tracks = tab.groupby("id", sort=False).agg(
+        stop=("stop", "first"),
+        duration_frames=("track_duration_frames", "first"),
+    )
+    track_durations = tracks["duration_frames"] / FPS
+    stops = [
+        {"duration": duration, "censored": False}
+        for duration in track_durations[tracks["stop"]]
+    ]
+    swims = [
+        {"duration": duration, "censored": False}
+        for duration in track_durations[~tracks["stop"]]
+    ]
     histogram_swim_stop_durations(stops, swims, only_complete=True, unit="min",
                                   path=f"{PLOT_DIR}/swim_stop_durations.png")
     histogram_swim_stop_durations(stops, swims, only_complete=False, unit="min",
                                   path=f"{PLOT_DIR}/swim_stop_durations_uncensored.png")
 
-    # Survival / hazard of complete stop bouts
+    # Survival / hazard of stop-track durations
     survival_hazard(stop_durations(tab), bin_duration(tab), "stop_dynamics.png", PLOT_DIR)
 
     # II. survival / hazard of the Markov stops (needs a 'state' column in the tracking file)

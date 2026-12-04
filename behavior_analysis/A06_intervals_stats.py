@@ -235,6 +235,12 @@ def main():
     plot_dir = cfg.plot_dir
 
     tab = load_behavior_table(plot_dir)
+    if tab.groupby("id")["stop"].nunique().le(1).all():
+        print(
+            "Interval statistics require stop/swim transitions within a trajectory. "
+            "The current Trackpy classifier assigns one state per trajectory, so A06 is skipped."
+        )
+        return
     bouts = prepare_bouts(tab)
 
     bouts_path = os.path.join(plot_dir, "interval_bouts.csv")

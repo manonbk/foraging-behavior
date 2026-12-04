@@ -32,6 +32,7 @@ from tqdm import tqdm
 try:
     import trackpy as tp
 except ImportError:
+    tp = None
     warnings.warn("Trackpy is not available")
 import time
 try:
@@ -71,11 +72,24 @@ def norfair_track(trajectories, distance_threshold=30, memory=10, delay=0, veloc
 
 def trackpy_track(trajectories, search_range=40, memory=0):
     '''
-    Track objects identified in `trajectories` using Trackpy.
+    Link detections with Trackpy.
+
+    `search_range` is measured in the coordinate units of the `x` and `y`
+    columns; `memory` is the maximum number of missing frames to bridge.
     '''
-    t = tp.link(trajectories, search_range=search_range, memory=memory, link_strategy='numba', adaptive_stop=search_range/2) # max pixel distance, max number of hidden frames
-    #trajectories['id'] = t['particle']
-    #return trajectories
+    if tp is None:
+        raise ImportError("Trackpy is required for Trackpy-based trajectory linking.")
+    if search_range <= 0:
+        raise ValueError("search_range must be positive")
+    if memory < 0:
+        raise ValueError("memory must be non-negative")
+    t = tp.link(
+        trajectories,
+        search_range=search_range,
+        memory=memory,
+        link_strategy='numba',
+        adaptive_stop=search_range / 2,
+    )
     t['id'] = t['particle']
     return t
 

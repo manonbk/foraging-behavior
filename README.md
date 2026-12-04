@@ -24,13 +24,16 @@ your Python environment separately to use movie-opening and video-annotation
 features. Tracking-file selection and preprocessing do not import it unless a
 movie is opened.
 
-Both HMM scripts additionally require `hmmlearn`. Install it with
+The `HMM_fit` script additionally requires `hmmlearn`. Install it with
 `python -m pip install -r requirements-hmm.txt`. On Windows, `hmmlearn` builds a
 native extension, so Microsoft C++ Build Tools may be needed.
 
-Trackpy and Norfair are optional integrations for trajectory linking. Install
-them separately with `python -m pip install trackpy norfair` if you use those
-features.
+The custom HMM scripts (`HMM_fit_homemade` and `HMM_fit_3_states`) use the
+dependencies in `requirements.txt`.
+
+Trackpy is installed with the main requirements and is used by
+`A01_swim_stop` to link detections. Norfair remains an optional integration;
+install it separately with `python -m pip install norfair` if needed.
 
 ## Running
 
@@ -40,14 +43,20 @@ Run package scripts from the repository root with `python -m`, for example:
 python -m preprocess.preprocess_single_cell
 python -m behavior_analysis.A01_swim_stop
 python -m behavior_analysis.A02_durations
-python -m behavior_analysis.A05_return
+python -m behavior_analysis.A04_spatial_occupancy
 python -m HMM.HMM_fit
+python -m HMM.HMM_fit_3_states
 ```
 
-`A01_swim_stop` writes `behavior_table.csv` to the selected recording's
-`movement_analysis` directory. It contains one row per tracking frame, including
-`distance`, per-frame `v`, and `stop` / `swim` labels. A frame is a stop when its
-displacement from the previous consecutive frame of the same track is less than
-20 µm; the first frame of a track segment and frames after detection gaps are
-unclassified. The later behavior-analysis scripts use this same table; separate
-`stops.csv` and `swims.csv` files are not produced.
+`A01_swim_stop` scales coordinates to µm, then uses Trackpy to link detections
+within 50 µm, allowing up to 5 missing frames. It writes one row per detection
+to `behavior_table.csv` in the selected recording's `movement_analysis`
+directory. A Trackpy trajectory spanning at least 1 second (at least `fps`
+frames, including missing frames within the track) is labelled `stop`; shorter
+trajectories are labelled `swim`. The table also includes displacement and
+per-second speed columns. Separate `stops.csv` and `swims.csv` files are not
+produced.
+
+Because this classifier assigns one state to each complete Trackpy trajectory,
+analyses that require stop/swim transitions within a trajectory (including A05
+and A06) do not apply to this table.
