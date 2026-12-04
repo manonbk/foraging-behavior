@@ -5,6 +5,7 @@ Columns: seq_index, id, t, v, logv, stop, swim, bout.
 
     1. find_transitions / plot_transitions : how long does the speed take to go swim <-> stop ?
     2. lagged_pairs / plot_return_map      : v(t+Delta) vs v(t), fixed points
+       plot_return_map_3D                  : v(t+1s) vs (v(t), v(t-1s))
     3. autocorrelation / plot_acf          : autocorrelation of the speed (swim only, stop only, all)
 
 Rows are consecutive frames inside a sequence (seq_index), so shifting by n rows inside a
@@ -290,7 +291,7 @@ def lagged_pairs(tab, n, col="logv"):
 
 def conditional_mean(x, y, bins=40, min_count=30):
     """E[y | x] on uniform bins of x (0.5-99.5 percentile range). Returns centers, mean, sem."""
-    edges = np.linspace(np.percentile(x, 0.5), np.percentile(x, 99.5), bins + 1)
+    edges = np.linspace(0, np.percentile(x, 99), bins + 1)
     which = np.digitize(x, edges) - 1
     c, m, s = [], [], []
     for k in range(bins):
@@ -331,7 +332,7 @@ def plot_return_map(tab, lags=(2, 5, 10, 25), col="logv", bins=40, path=None):
     fig, ax = plt.subplots(1, 3, figsize=(16, 4.5))
     x, y = lagged_pairs(tab, lags[0], col)
     h = ax[0].hist2d(x, y, bins=80, cmap="viridis", norm=LogNorm())
-    lim = [x.min(), x.max()]
+    lim = [x.min(), np.percentile(x, 98)]
     ax[0].plot(lim, lim, "w--", lw=1)
     ax[0].set_title(f"{col}(t+Delta) vs {col}(t), Delta={lags[0] * bd:.2g} s")
     fig.colorbar(h[3], ax=ax[0], label="count")
@@ -368,6 +369,44 @@ def plot_return_map(tab, lags=(2, 5, 10, 25), col="logv", bins=40, path=None):
         desc = ", ".join(f"{p:.2f} ({k}, slope {s:.2f})" for p, s, k in fps_) or "none"
         print(f"  Delta={n * bd:.2g} s: fixed points = {desc}")
     return fig, ax, results
+
+
+def plot_return_map_3D(tab, col="logv", bins=30, path=None):
+    """Plot the one-second return map: col(t+1s) against col(t) and col(t-1s).
+
+    The lag is rounded to the nearest whole number of bins, and all three values must be
+    observed in the same sequence. Occupied 3D histogram bins are colored by their count.
+    """
+    bd = bin_duration(tab)
+    n = max(1, int(round(1.0 / bd)))
+    previous = tab.groupby("seq_index")[col].shift(n).to_numpy(dtype=float)
+    current = tab[col].to_numpy(dtype=float)
+    following = lagged(tab, col, n).to_numpy(dtype=float)
+    points = np.column_stack((previous, current, following))
+    points = points[np.isfinite(points).all(axis=1)]
+    if not len(points):
+        raise ValueError(f"No complete one-second lagged observations found for {col!r}.")
+
+    counts, edges = np.histogramdd(points, bins=bins)
+    occupied = np.nonzero(counts)
+    centers = [(edge[:-1] + edge[1:]) / 2 for edge in edges]
+    coordinates = [centers[axis][occupied[axis]] for axis in range(3)]
+    density = counts[occupied]
+
+    fig = plt.figure(figsize=(8, 6))
+    ax = fig.add_subplot(111, projection="3d")
+    scatter = ax.scatter(*coordinates, c=density, cmap="viridis", norm=LogNorm(),
+                         s=12, depthshade=False)
+    fig.colorbar(scatter, ax=ax, label="count per bin", pad=0.1)
+    ax.set_xlabel(f"{col}(t-1 s)")
+    ax.set_ylabel(f"{col}(t)")
+    ax.set_zlabel(f"{col}(t+1 s)")
+    ax.set_title(f"3D return map ({n * bd:.2g} s lag)")
+    fig.tight_layout()
+    if path is not None:
+        fig.savefig(path, dpi=150)
+        print(f"Saved: {path}")
+    return fig, ax
 
 
 # ---------------------------------------------------
@@ -493,17 +532,18 @@ if __name__ == "__main__":
         col = COL[scale]
         print(f"=== scale: {scale}")
 
-        print("1. Transitions")
-        ev = find_transitions(tab, scale=scale)
-        ev.to_csv(f"{PLOT_DIR}/transitions_{scale}.csv", index=False)
-        summarize_transitions(ev)
-        plot_transitions(tab, ev, path=f"{PLOT_DIR}/transitions_{scale}.png")
-        plot_unresolved(tab, ev, path=f"{PLOT_DIR}/transitions_unresolved_{scale}.png")
+        # print("1. Transitions")
+        # ev = find_transitions(tab, scale=scale)
+        # ev.to_csv(f"{PLOT_DIR}/transitions_{scale}.csv", index=False)
+        # summarize_transitions(ev)
+        # plot_transitions(tab, ev, path=f"{PLOT_DIR}/transitions_{scale}.png")
+        # plot_unresolved(tab, ev, path=f"{PLOT_DIR}/transitions_unresolved_{scale}.png")
 
         print("2. Return map")
         plot_return_map(tab, lags=(2, 5, 10, 25), col=col, path=f"{PLOT_DIR}/return_map_{scale}.png")
+        plot_return_map_3D(tab, col=col, path=f"{PLOT_DIR}/return_map_3D_{scale}.png")
 
-        print("3. Autocorrelation")
-        plot_acf(tab, col=col, max_lag_s=20.0, path=f"{PLOT_DIR}/acf_{scale}.png")
+        # print("3. Autocorrelation")
+        # plot_acf(tab, col=col, max_lag_s=20.0, path=f"{PLOT_DIR}/acf_{scale}.png")
 
     plt.show()
