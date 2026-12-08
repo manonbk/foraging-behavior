@@ -41,6 +41,10 @@ def select_circular_roi(data, max_frame=3000, unit=None):
 
     circle = Circle((0, 0), 0, fill=False, color="red", linewidth=2,visible=False)
     ax.add_patch(circle)
+    center_marker, = ax.plot(
+        [], [], marker="+", color="red", markersize=12,
+        markeredgewidth=2, linestyle="None", zorder=3,
+    )
 
     def update_circle(x, y):
         cx, cy = state["center"]
@@ -61,6 +65,7 @@ def select_circular_roi(data, max_frame=3000, unit=None):
             state["radius"] = None #restart radius
             circle.set_center(state["center"])
             circle.set_visible(True)
+            center_marker.set_data([event.xdata], [event.ydata])
             fig.canvas.draw_idle()
 
         else:

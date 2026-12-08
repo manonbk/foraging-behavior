@@ -142,6 +142,55 @@ def enforce_one_id_per_frame(data, resolve=True):
     return data
 
 
+#
+# If not yolo, we cant use enforce one id per frame. But we can remove segents with width and length outside of a cerain range
+#
+
+def filter_width_length(table, width_window, length_window):
+    """Remove continuous segments entirely outside both size windows.
+
+    A segment is kept if at least one of its detections falls within the
+    width window, or at least one falls within the length window.
+    Pass None for either window to derive it from that column's median.
+    """
+    if length_window is None:
+        median_length = table["length"].median()
+        length_window = (median_length * 0.5, median_length * 1.5)
+        print("Median length:", median_length)
+
+    if width_window is None:
+        median_width = table["width"].median()
+        width_window = (median_width * 0.5, median_width * 2)
+        print("Median width:", median_width)
+
+    for name, window in (
+        ("width_window", width_window),
+        ("length_window", length_window),
+    ):
+        if len(window) != 2 or window[0] > window[1]:
+            raise ValueError(f"{name} must be a (minimum, maximum) pair.")
+
+    remove = pd.Series(False, index=table.index)
+    removed_segments = 0
+
+    for _, trajectory in table.groupby("id", sort=True, dropna=False):
+        trajectory = trajectory.sort_values("frame")
+        segment_numbers = trajectory["frame"].diff().gt(1).cumsum()
+
+        for _, segment in trajectory.groupby(segment_numbers, sort=False):
+            has_valid_width = segment["width"].between(*width_window).any()
+            has_valid_length = segment["length"].between(*length_window).any()
+            if not has_valid_width and not has_valid_length:
+                remove.loc[segment.index] = True
+                removed_segments += 1
+
+    print(
+        f"[width/length] {removed_segments} segments removed "
+        f"({int(remove.sum())} detections)"
+    )
+    return table.loc[~remove]
+
+
 # ----------------------------------------------------------------------------
 # Pipeline complet
 # ----------------------------------------------------------------------------
@@ -152,6 +201,7 @@ def clean_detections(data,
     data = label_segments(data, min_diameter)
     data, dust = remove_competing_segments(data)
     data = remove_segments_in_mask(data, dust, mask_diameter)
+    data=filter_width_length(data, None, None)
     data = enforce_one_id_per_frame(data, resolve=resolve_duplicates)
     print(f"[done] {n0} -> {len(data)} lignes ({n0 - len(data)} supprimées)")
     return data, dust

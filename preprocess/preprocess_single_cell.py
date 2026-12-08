@@ -5,6 +5,7 @@ All pipeline to preprocess data from single cell recording
 
 import os
 
+import matplotlib.pyplot as plt
 import pandas as pd
 
 from interface import ask_open_tracking_file, guess_or_ask_fps_and_pixelsize
@@ -56,6 +57,8 @@ def main():
     initial_frames = data["frame"].nunique()
 
     scale_lengths(data, pixel_size, fps)
+
+    #AUTOMATISER : REGARDER LA TAILLE WIDTH/LENGTH MEDIANE SUR LE DEBUT DE LA VIDEO ET FILTRER AVEC CA, CF TRAECTORY ANALYSIS
     data = filter_shape(data)
     frames_filtered = data["frame"].nunique()
     before_roi = len(data)
@@ -92,9 +95,13 @@ def main():
     )
     print("Cell counts after removing segments in dust masks:")
     count_cells_per_frame(data, expected_frames)
+    magic_save_trajectories(data, filepath + "_dust_cleaned", ext)
 
-    data = clean.enforce_one_id_per_frame(data)
-    print("Cell counts after enforcing one ID per frame:")
+
+    # data=magic_load_trajectories(filepath + "dust_cleaned" + ext)
+
+    # data = clean.enforce_one_id_per_frame(data)
+    # print("Cell counts after enforcing one ID per frame:")
     count_cells_per_frame(data, expected_frames)
     magic_save_trajectories(data, filepath + "_cleaned", ext)
 
@@ -110,6 +117,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
-
+    data = magic_load_trajectories(
+        r"C:\Users\ISIR2026039\Desktop\recordings\20261207_single_cell\left_tracking_20.0_fps_1_um_dust_cleaned.tsv"
+    )
+    data=clean.filter_width_length(data,(60,150), (90,200))
+    count_cells_per_frame(data, 288012)
+    magic_save_trajectories(data, r"C:\Users\ISIR2026039\Desktop\recordings\20261207_single_cell\left_tracking_20.0_fps_1_um_width_length_filtered", ".tsv")
 

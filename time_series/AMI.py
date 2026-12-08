@@ -12,28 +12,18 @@ from trajectories.trajectory_analysis import scale_lengths
 def delay(array, tau):
     """
     Return the time-delayed array, aligned with array[tau:].
-
-    Example:
-    array = [0, 1, 2, 3, 4]
-    delay(array, 2) -> [0, 1, 2]
     """
     if tau == 0:
         return array.copy()
-
     return array[:-tau]
 
 
 def AMI(x, y, bins=30):
     """
-    Estimate the mutual information between two variables
-    using a 2D histogram.
-
-    Returns the mutual information in nats.
+    Mutual information between two variables
     """
-
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
-
     # Remove invalid values
     valid = np.isfinite(x) & np.isfinite(y)
     x = x[valid]
@@ -113,7 +103,6 @@ def plot_AMI(data, fps, max_tau=100, bins=30):
     ax.set_xlabel("Time delay (s)")
     ax.set_ylabel("Mutual information (nats)")
     ax.set_title("Average Mutual Information")
-
     ax.grid(alpha=0.3)
 
     fig.tight_layout()
