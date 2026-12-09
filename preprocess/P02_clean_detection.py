@@ -13,8 +13,9 @@ stores the position of these segments (= dust)
 a mask (disk) centered on each known dust particle
 4. enforce_one_id_per_frame  : verifies/enforces 1 detection per frame
 
-Assumptions: columns "frame", "x", "y", "id", "conf"; x and y in the same unit
-as MIN_DIAMETER / MASK_DIAMETER; `data` index is unique.
+Assumptions: columns "frame", "x", "y", "id"; x and y in the same unit as
+MIN_DIAMETER / MASK_DIAMETER; `data` index is unique. The "conf" column is
+optional.
 """
 
 import numpy as np
@@ -122,21 +123,82 @@ def remove_segments_in_mask(data, dust, mask_diameter=MASK_DIAMETER):
 # ----------------------------------------------------------------------------
 # 4. Vérification : une seule détection par frame
 # ----------------------------------------------------------------------------
+def choose_closest_detection(detections, previous_position):
+    """Return the candidate nearest to the previous (x, y) position."""
+    print("[one_id] chosing closest id...")
+    positions = detections[["x", "y"]].to_numpy(dtype=float)
+    previous_position = np.asarray(previous_position, dtype=float)
+    valid = np.isfinite(positions).all(axis=1)
+
+    if not np.isfinite(previous_position).all():
+        raise ValueError("The previous detection must have finite x and y.")
+    if not valid.any():
+        raise ValueError("No candidate detection has finite x and y.")
+
+    distances = np.full(len(detections), np.inf)
+    distances[valid] = np.hypot(
+        positions[valid, 0] - previous_position[0],
+        positions[valid, 1] - previous_position[1],
+    )
+    return detections.iloc[np.argmin(distances)]
+
+
+def choose_highest_confidence_detection(detections):
+    """Return the candidate with the highest finite confidence, if available."""
+    print("[one_id] chosing highest confidence id...")
+    confidence = pd.to_numeric(detections["conf"], errors="coerce").to_numpy(
+        dtype=float
+    )
+    valid = np.isfinite(confidence)
+    if not valid.any():
+        return None
+
+    confidence_scores = np.where(valid, confidence, -np.inf)
+    return detections.iloc[np.argmax(confidence_scores)]
+
+
 def enforce_one_id_per_frame(data, resolve=True):
     """
-    Affiche les frames avec >1 détection. Si resolve=True, garde par frame la
-    détection mobile avec la meilleure 'conf'.
-    Finit par mettre id=1 à toutes les detections
+    Keep one detection per frame, preferring confidence over proximity.
+
+    If resolve=True, choose the highest finite "conf" when available;
+    otherwise choose the detection nearest to the one retained from the
+    preceding observed frame. If neither choice is possible, raise ValueError.
+    If resolve=False, duplicate detections are kept. All rows receive id=1.
     """
     counts = data.groupby("frame").size()
     multi = counts[counts > 1]
     print(f"[check] frames avec >1 détection : {len(multi)} / {len(counts)}")
 
     if len(multi) and resolve:
-        data = (data.sort_values(["frame", "moving_segment", "conf"],
-                                 ascending=[True, False, False])
-                    .drop_duplicates("frame", keep="first")
-                    .sort_values("frame"))
+        selected_indices = []
+        previous_detection = None
+
+        for frame, detections in data.sort_values(
+            "frame", kind="stable"
+        ).groupby("frame", sort=True):
+            if len(detections) == 1:
+                chosen = detections.iloc[0]
+            else:
+                chosen = None
+                if "conf" in detections.columns:
+                    chosen = choose_highest_confidence_detection(detections)
+
+                if chosen is None:
+                    if previous_detection is None:
+                        raise ValueError(
+                            f"Frame {frame} has multiple detections, no usable "
+                            "'conf' values, and no previous detection to use "
+                            "as a reference."
+                        )
+                    chosen = choose_closest_detection(
+                        detections, previous_detection[["x", "y"]].to_numpy()
+                    )
+
+            selected_indices.append(chosen.name)
+            previous_detection = chosen
+
+        data = data.loc[selected_indices].sort_values("frame", kind="stable")
         print(f"[check] résolu : {len(data)} lignes restantes")
     data["id"]=1
     return data

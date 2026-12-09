@@ -6,3 +6,6 @@ trajectories/__pycache__/
 interface/__pycache__/
 time_series/__pycache__/
 preprocess/__pycache__/
+preprocess/__pycache__/P01_ROI.cpython-314.pyc
+preprocess/__pycache__/P02_clean_detection.cpython-314.pyc
+preprocess/__pycache__/preprocess_single_cell.cpython-314.pyc

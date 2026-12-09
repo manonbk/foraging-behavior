@@ -97,11 +97,14 @@ def main():
     count_cells_per_frame(data, expected_frames)
     magic_save_trajectories(data, filepath + "_dust_cleaned", ext)
 
+    print("removing segments of detections too big or too small...")
+    data=clean.filter_width_length(data)
+    print("Cell count after width length filtering : ")
+    count_cells_per_frame(data, expected_frames)
+    magic_save_trajectories(data, filepath + "_width_length-=_filtered", ext)
 
-    # data=magic_load_trajectories(filepath + "dust_cleaned" + ext)
-
-    # data = clean.enforce_one_id_per_frame(data)
-    # print("Cell counts after enforcing one ID per frame:")
+    data = clean.enforce_one_id_per_frame(data)
+    print("Cell counts after enforcing one ID per frame:")
     count_cells_per_frame(data, expected_frames)
     magic_save_trajectories(data, filepath + "_cleaned", ext)
 
@@ -117,10 +120,5 @@ def main():
 
 
 if __name__ == "__main__":
-    data = magic_load_trajectories(
-        r"C:\Users\ISIR2026039\Desktop\recordings\20261207_single_cell\left_tracking_20.0_fps_1_um_dust_cleaned.tsv"
-    )
-    data=clean.filter_width_length(data,(60,150), (90,200))
-    count_cells_per_frame(data, 288012)
-    magic_save_trajectories(data, r"C:\Users\ISIR2026039\Desktop\recordings\20261207_single_cell\left_tracking_20.0_fps_1_um_width_length_filtered", ".tsv")
+    main()
 
