@@ -85,6 +85,12 @@ def main():
     print("Saving ROI-filtered trajectories")
     magic_save_trajectories(data, filepath + "_ROI_filtered", ext)
 
+    # data=magic_load_trajectories(r"C:\Users\ISIR2026039\Desktop\recordings\20261207_single_cell\tracking\left_tracking_20.0_fps_1_um_ROI_filtered.tsv")
+    # expected_frames = data["frame"].max() - data["frame"].min() + 1
+    # #scale_lengths(data, 1, 20)
+    # filepath=r"C:\Users\ISIR2026039\Desktop\recordings\20261207_single_cell\tracking\left_tracking_20.0_fps_1_um_ROI_filtered"
+    # ext=".tsv"
+
     data = clean.label_segments(data, MIN_DIAMETER)
     data, masks = clean.remove_competing_segments(data)
     print("Cell counts after removing competing stationary segments:")
@@ -101,7 +107,7 @@ def main():
     data=clean.filter_width_length(data)
     print("Cell count after width length filtering : ")
     count_cells_per_frame(data, expected_frames)
-    magic_save_trajectories(data, filepath + "_width_length-=_filtered", ext)
+    magic_save_trajectories(data, filepath + "_width_length_filtered", ext)
 
     data = clean.enforce_one_id_per_frame(data)
     print("Cell counts after enforcing one ID per frame:")
@@ -114,8 +120,11 @@ def main():
     count_cells_per_frame(data, expected_frames)
     output_file = os.path.join(
         folder, f"tracking_dust_removed_{fps}_fps_{pixel_size}_um"
-    )
+        )
     magic_save_trajectories(data, output_file, ext)
+
+    #maybe recalculate features after everything
+
     return output_file
 
 

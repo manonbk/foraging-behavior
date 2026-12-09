@@ -30,7 +30,7 @@ from trajectories.trajectory_analysis import (
 
 """ CONSTANTES  """
 MIN_DIAMETER = 100    # um : un segment plus "étendu" que ça est considéré mobile
-MASK_DIAMETER = 200   # um : diamètre du masque posé sur chaque poussière
+MASK_DIAMETER = 300   # um : diamètre du masque posé sur chaque poussière
 
 
 # ----------------------------------------------------------------------------
@@ -125,7 +125,6 @@ def remove_segments_in_mask(data, dust, mask_diameter=MASK_DIAMETER):
 # ----------------------------------------------------------------------------
 def choose_closest_detection(detections, previous_position):
     """Return the candidate nearest to the previous (x, y) position."""
-    print("[one_id] chosing closest id...")
     positions = detections[["x", "y"]].to_numpy(dtype=float)
     previous_position = np.asarray(previous_position, dtype=float)
     valid = np.isfinite(positions).all(axis=1)
@@ -145,7 +144,6 @@ def choose_closest_detection(detections, previous_position):
 
 def choose_highest_confidence_detection(detections):
     """Return the candidate with the highest finite confidence, if available."""
-    print("[one_id] chosing highest confidence id...")
     confidence = pd.to_numeric(detections["conf"], errors="coerce").to_numpy(
         dtype=float
     )
@@ -205,10 +203,10 @@ def enforce_one_id_per_frame(data, resolve=True):
 
 
 #
-# If not yolo, we cant use enforce one id per frame. But we can remove segents with width and length outside of a cerain range
+# We can also can remove segents with width and length outside of a cerain range
 #
 
-def filter_width_length(table, width_window, length_window):
+def filter_width_length(table, width_window=None, length_window=None):
     """Remove continuous segments entirely outside both size windows.
 
     A segment is kept if at least one of its detections falls within the
