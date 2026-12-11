@@ -30,7 +30,7 @@ from trajectories.trajectory_analysis import (
 
 """ CONSTANTES  """
 MIN_DIAMETER = 100    # um : un segment plus "étendu" que ça est considéré mobile
-MASK_DIAMETER = 300   # um : diamètre du masque posé sur chaque poussière
+MASK_DIAMETER = 200   # um : diamètre du masque posé sur chaque poussière
 
 
 # ----------------------------------------------------------------------------
@@ -68,7 +68,7 @@ def label_segments(data, min_diameter=MIN_DIAMETER):
 # ----------------------------------------------------------------------------
 def remove_competing_segments(data):
     """
-    For frames containing a validated moving segment, any unvalidated detection
+    For frames containing a validated moving segment, any non moving detection
     is discarded, along with the ENTIRE segment to which it belongs (even in
     frames without a moving segment). 
 
@@ -207,10 +207,10 @@ def enforce_one_id_per_frame(data, resolve=True):
 #
 
 def filter_width_length(table, width_window=None, length_window=None):
-    """Remove continuous segments entirely outside both size windows.
+    """Remove continuous segments entirely outside one of the size windows.
 
     A segment is kept if at least one of its detections falls within the
-    width window, or at least one falls within the length window.
+    width window, and at least one falls within the length window.
     Pass None for either window to derive it from that column's median.
     """
     if length_window is None:
@@ -240,7 +240,7 @@ def filter_width_length(table, width_window=None, length_window=None):
         for _, segment in trajectory.groupby(segment_numbers, sort=False):
             has_valid_width = segment["width"].between(*width_window).any()
             has_valid_length = segment["length"].between(*length_window).any()
-            if not has_valid_width and not has_valid_length:
+            if not has_valid_width or not has_valid_length:
                 remove.loc[segment.index] = True
                 removed_segments += 1
 
