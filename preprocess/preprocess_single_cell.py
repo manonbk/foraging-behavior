@@ -19,9 +19,11 @@ from .P03_interpolate import interpolate
 """ CONSTANTS"""
 
 MIN_DIAMETER = 100  # um
-MASK_DIAMETER = 200  # um
+MASK_DIAMETER = 300  # um
 MAX_GAP_FRAMES = 10  # for interpolation
 UNIT = "um"
+width_window=(60,150)
+length_window=(100,200)
 
 
 def count_cells_per_frame(data, expected_frames):
@@ -57,16 +59,10 @@ def main():
     initial_frames = data["frame"].nunique()
 
     scale_lengths(data, pixel_size, fps)
-
-    #AUTOMATISER : REGARDER LA TAILLE WIDTH/LENGTH MEDIANE SUR LE DEBUT DE LA VIDEO ET FILTRER AVEC CA, CF TRAECTORY ANALYSIS
-    data = filter_shape(data)
-    frames_filtered = data["frame"].nunique()
     before_roi = len(data)
 
     print("Expected total frames:", expected_frames)
     print("Initial frames:", initial_frames)
-    print("Filtered frames:", frames_filtered)
-    print("Frames removed by scaling/filtering:", initial_frames - frames_filtered)
     print("Cell counts in initial table:")
     count_cells_per_frame(data, expected_frames)
 
@@ -88,10 +84,27 @@ def main():
     # data=magic_load_trajectories(r"C:\Users\ISIR2026039\Desktop\recordings\20261207_single_cell\tracking\left_tracking_20.0_fps_1_um_ROI_filtered.tsv")
     # expected_frames = data["frame"].max() - data["frame"].min() + 1
     # #scale_lengths(data, 1, 20)
-    # filepath=r"C:\Users\ISIR2026039\Desktop\recordings\20261207_single_cell\tracking\left_tracking_20.0_fps_1_um_ROI_filtered"
+    # filepath=r"C:\Users\ISIR2026039\Desktop\recordings\20261207_single_cell\tracking\left_tracking_20.0_fps_1_um"
     # ext=".tsv"
+    # fps, pixel_size=20,1
 
+    print("Filter shape...")
+    initial_lignes=data.size
+    data = filter_shape(data, length=length_window, width=width_window)
+    filtered_len=data.size
+    print(f"Removed {initial_lignes-filtered_len} lines")
+    print("Cell count after shape filtering : ")
+    count_cells_per_frame(data, expected_frames)
+
+    print("Labelling segments..")
     data = clean.label_segments(data, MIN_DIAMETER)
+
+    # print("Removing segments of detections too big or too small...")
+    # data=clean.filter_width_length(data, width_window, length_window)
+    # print("Cell count after width length filtering : ")
+    # count_cells_per_frame(data, expected_frames)
+    # magic_save_trajectories(data, filepath + "_width_length_filtered", ext)
+
     data, masks = clean.remove_competing_segments(data)
     print("Cell counts after removing competing stationary segments:")
     count_cells_per_frame(data, expected_frames)
@@ -101,13 +114,11 @@ def main():
     )
     print("Cell counts after removing segments in dust masks:")
     count_cells_per_frame(data, expected_frames)
-    magic_save_trajectories(data, filepath + "_dust_cleaned", ext)
 
-    print("removing segments of detections too big or too small...")
-    data=clean.filter_width_length(data)
-    print("Cell count after width length filtering : ")
-    count_cells_per_frame(data, expected_frames)
-    magic_save_trajectories(data, filepath + "_width_length_filtered", ext)
+    # print("Removing size-competing segments...")
+    # data = clean.remove_competing_size(data, SIZE)
+    # count_cells_per_frame(data, expected_frames)
+    # magic_save_trajectories(data, filepath + "_dust_cleaned", ext)
 
     data = clean.enforce_one_id_per_frame(data)
     print("Cell counts after enforcing one ID per frame:")
@@ -121,6 +132,7 @@ def main():
     output_file = os.path.join(
         folder, f"tracking_dust_removed_{fps}_fps_{pixel_size}_um"
         )
+    #output_file=r"C:\Users\ISIR2026039\Desktop\recordings\20261207_single_cell\tracking\left_tracking_20.0_fps_1_um_scale_shape_dust_removed"
     magic_save_trajectories(data, output_file, ext)
 
     #maybe recalculate features after everything

@@ -3,10 +3,11 @@
 import numpy as np
 import matplotlib.pyplot as plt
 from trajectories.magic_loading import magic_load_trajectories
+from interface import ask_open_tracking_file
 
-
-data=magic_load_trajectories(r"C:\Users\ISIR2026039\Desktop\recordings\20261207_single_cell\tracking\left_tracking_strict_wd\left_tracking_20.0_fps_1_um_dust_removed_wd_strict.tsv")
-#data=data[data["frame"]<10*60*20]
+filename = ask_open_tracking_file()
+data=magic_load_trajectories(filename)
+#data=data[data["frame"]<3*60*20]
 data = data.replace([np.inf, -np.inf], np.nan).dropna()
 
     
