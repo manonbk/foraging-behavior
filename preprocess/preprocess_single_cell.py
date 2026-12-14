@@ -24,6 +24,7 @@ MAX_GAP_FRAMES = 10  # for interpolation
 UNIT = "um"
 width_window=(60,150)
 length_window=(100,200)
+SIZE=(80,155)
 
 
 def count_cells_per_frame(data, expected_frames):
@@ -81,10 +82,10 @@ def main():
     print("Saving ROI-filtered trajectories")
     magic_save_trajectories(data, filepath + "_ROI_filtered", ext)
 
-    # data=magic_load_trajectories(r"C:\Users\ISIR2026039\Desktop\recordings\20261207_single_cell\tracking\left_tracking_20.0_fps_1_um_ROI_filtered.tsv")
+    # data=magic_load_trajectories(r"C:\Users\ISIR2026039\Desktop\recordings\20261207_single_cell\tracking\right_tracking_20.0_fps_1_um_ROI_filtered.tsv")
     # expected_frames = data["frame"].max() - data["frame"].min() + 1
-    # #scale_lengths(data, 1, 20)
-    # filepath=r"C:\Users\ISIR2026039\Desktop\recordings\20261207_single_cell\tracking\left_tracking_20.0_fps_1_um"
+    # # scale_lengths(data, 1, 20)
+    # filepath=r"C:\Users\ISIR2026039\Desktop\recordings\20261207_single_cell\tracking\right_tracking_20.0_fps_1_um"
     # ext=".tsv"
     # fps, pixel_size=20,1
 
@@ -115,10 +116,10 @@ def main():
     print("Cell counts after removing segments in dust masks:")
     count_cells_per_frame(data, expected_frames)
 
-    # print("Removing size-competing segments...")
-    # data = clean.remove_competing_size(data, SIZE)
-    # count_cells_per_frame(data, expected_frames)
-    # magic_save_trajectories(data, filepath + "_dust_cleaned", ext)
+    print("Removing size-competing segments...")
+    data = clean.remove_competing_size(data, SIZE)
+    count_cells_per_frame(data, expected_frames)
+    magic_save_trajectories(data, filepath + "_dust_cleaned", ext)
 
     data = clean.enforce_one_id_per_frame(data)
     print("Cell counts after enforcing one ID per frame:")
@@ -132,7 +133,7 @@ def main():
     output_file = os.path.join(
         folder, f"tracking_dust_removed_{fps}_fps_{pixel_size}_um"
         )
-    #output_file=r"C:\Users\ISIR2026039\Desktop\recordings\20261207_single_cell\tracking\left_tracking_20.0_fps_1_um_scale_shape_dust_removed"
+    #output_file=r"C:\Users\ISIR2026039\Desktop\recordings\20261207_single_cell\tracking\right_tracking_20.0_fps_1_um_dust_removed_v2"
     magic_save_trajectories(data, output_file, ext)
 
     #maybe recalculate features after everything

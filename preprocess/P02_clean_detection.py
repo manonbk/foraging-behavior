@@ -173,62 +173,54 @@ def remove_segments_in_mask(data, dust, mask_diameter=MASK_DIAMETER):
     return data.loc[~kill]
 
 
-# def remove_competing_size(data, size):
-#     """Remove whole segments that lose a same-frame size comparison.
+def remove_competing_size(data, size):
+    """Remove whole segments that lose a same-frame size comparison.
 
-#     In every frame containing multiple segments, the segment whose mean width
-#     and length are closest to ``size`` wins. A losing segment is removed from
-#     the entire table.
-#     """
-#     required = {"frame", "segment_id", "avg_width", "avg_length"}
-#     missing = required.difference(data.columns)
-#     if missing:
-#         raise ValueError(
-#             "Missing required columns: " + ", ".join(sorted(missing))
-#         )
+    In every frame containing multiple segments, the segment whose mean width
+    and length are closest to ``size`` wins. A losing segment is removed from
+    the entire table.
+    """
+    required = {"frame", "segment_id", "avg_width", "avg_length"}
+    if size is None : 
+        median_length = data["length"].median()
+        median_width = data["width"].median()
+        size=(median_width, median_length)
 
-#     target = pd.to_numeric(pd.Series(size), errors="coerce").to_numpy(dtype=float)
-#     if target.shape != (2,) or not np.isfinite(target).all():
-#         raise ValueError("size must contain finite (width, length) values.")
+    target = pd.to_numeric(pd.Series(size), errors="coerce").to_numpy(dtype=float)
 
-#     losing_ids = set()
-#     competing_frames = 0
-#     for frame, detections in data.groupby("frame", sort=True):
-#         candidates = detections.drop_duplicates("segment_id").sort_values(
-#             "segment_id", kind="stable"
-#         )
-#         if len(candidates) < 2:
-#             continue
+    losing_ids = set()
+    competing_frames = 0
+    for frame, detections in data.groupby("frame", sort=True):
+        candidates = detections.drop_duplicates("segment_id").sort_values(
+            "segment_id", kind="stable"
+        )
+        if len(candidates) < 2:
+            continue
 
-#         dimensions = candidates[["avg_width", "avg_length"]].apply(
-#             pd.to_numeric, errors="coerce"
-#         ).to_numpy(dtype=float)
-#         valid = np.isfinite(dimensions).all(axis=1)
-#         if not valid.any():
-#             raise ValueError(
-#                 f"Frame {frame} has competing segments with no finite "
-#                 "average width and length."
-#             )
+        dimensions = candidates[["avg_width", "avg_length"]].apply(
+            pd.to_numeric, errors="coerce"
+        ).to_numpy(dtype=float)
+        valid = np.isfinite(dimensions).all(axis=1)
 
-#         distances = np.full(len(candidates), np.inf)
-#         distances[valid] = np.hypot(
-#             dimensions[valid, 0] - target[0],
-#             dimensions[valid, 1] - target[1],
-#         )
-#         winner_id = candidates.iloc[np.argmin(distances)]["segment_id"]
-#         losing_ids.update(
-#             candidates.loc[
-#                 candidates["segment_id"] != winner_id, "segment_id"
-#             ].tolist()
-#         )
-#         competing_frames += 1
+        distances = np.full(len(candidates), np.inf)
+        distances[valid] = np.hypot(
+            dimensions[valid, 0] - target[0],
+            dimensions[valid, 1] - target[1],
+        )
+        winner_id = candidates.iloc[np.argmin(distances)]["segment_id"]
+        losing_ids.update(
+            candidates.loc[
+                candidates["segment_id"] != winner_id, "segment_id"
+            ].tolist()
+        )
+        competing_frames += 1
 
-#     remove = data["segment_id"].isin(losing_ids)
-#     print(
-#         f"[size] {len(losing_ids)} competing segments removed "
-#         f"({int(remove.sum())} lines) across {competing_frames} frames"
-#     )
-#     return data.loc[~remove]
+    remove = data["segment_id"].isin(losing_ids)
+    print(
+        f"[size] {len(losing_ids)} competing segments removed "
+        f"({int(remove.sum())} lines) across {competing_frames} frames"
+    )
+    return data.loc[~remove]
 
 
 
