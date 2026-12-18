@@ -25,7 +25,11 @@ The time axes of different plots are linked; the space axes are linked.
 
 For time-dependent data, we can have a drop-down menu with different properties (speed, etc.).
 '''
+<<<<<<< HEAD
 from trajectories.trajectory_analysis import *
+=======
+from .trajectory_analysis import scale_lengths, segments_from_table
+>>>>>>> cae2f9d88b07dcfa5161f97f0b0371f7c9e775a6
 import matplotlib.pyplot as plt
 from matplotlib.widgets import RectangleSelector, Button, SpanSelector
 

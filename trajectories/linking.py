@@ -25,13 +25,21 @@ https://github.com/abewley/sort/blob/master/sort.py
 import pandas as pd
 import numpy as np
 import warnings
+<<<<<<< HEAD
 from trajectories.trajectory_analysis import *
+=======
+from .trajectory_analysis import trajectories_from_table
+>>>>>>> cae2f9d88b07dcfa5161f97f0b0371f7c9e775a6
 import random
 from tqdm import tqdm
 
 try:
     import trackpy as tp
 except ImportError:
+<<<<<<< HEAD
+=======
+    tp = None
+>>>>>>> cae2f9d88b07dcfa5161f97f0b0371f7c9e775a6
     warnings.warn("Trackpy is not available")
 import time
 try:
@@ -71,11 +79,32 @@ def norfair_track(trajectories, distance_threshold=30, memory=10, delay=0, veloc
 
 def trackpy_track(trajectories, search_range=40, memory=0):
     '''
+<<<<<<< HEAD
     Track objects identified in `trajectories` using Trackpy.
     '''
     t = tp.link(trajectories, search_range=search_range, memory=memory, link_strategy='numba', adaptive_stop=search_range/2) # max pixel distance, max number of hidden frames
     #trajectories['id'] = t['particle']
     #return trajectories
+=======
+    Link detections with Trackpy.
+
+    `search_range` is measured in the coordinate units of the `x` and `y`
+    columns; `memory` is the maximum number of missing frames to bridge.
+    '''
+    if tp is None:
+        raise ImportError("Trackpy is required for Trackpy-based trajectory linking.")
+    if search_range <= 0:
+        raise ValueError("search_range must be positive")
+    if memory < 0:
+        raise ValueError("memory must be non-negative")
+    t = tp.link(
+        trajectories,
+        search_range=search_range,
+        memory=memory,
+        link_strategy='numba',
+        adaptive_stop=search_range / 2,
+    )
+>>>>>>> cae2f9d88b07dcfa5161f97f0b0371f7c9e775a6
     t['id'] = t['particle']
     return t
 

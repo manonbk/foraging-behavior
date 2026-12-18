@@ -1,7 +1,11 @@
 from .fasttrack import load_fasttrack
 import os
 import pandas as pd
+<<<<<<< HEAD
 from trajectories.linking import trackpy_track
+=======
+from .linking import trackpy_track
+>>>>>>> cae2f9d88b07dcfa5161f97f0b0371f7c9e775a6
 from tqdm import tqdm
 
 __all__ = ['magic_load_trajectories', 'magic_save_trajectories']

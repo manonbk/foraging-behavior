@@ -8,57 +8,58 @@ import os
 import tkinter as tk
 from tkinter import filedialog
 from optparse import OptionParser
-from movie import *
 import glob
-from interface.command_line import guess_fps_and_pixelsize
+from .metadata import guess_fps_and_pixelsize
 from tkinter import simpledialog
 import imageio
 from pathlib import Path
 
-__all__ = ['ask_open_movie', 'ask_open_tracking_file', 'ask_open_movie_and_tracking', 'ask_open_image',
+__all__ = ['ask_open_tracking_file', 'ask_open_movie_and_tracking', 'ask_open_image',
            'ask_open_movie_and_tracking_and_fps_and_pixelsize', 'guess_tracking_file', 'guess_or_ask_fps_and_pixelsize']
 
 SCRIPT_PATH = Path(__file__).resolve()
 PROJECT_DIR = SCRIPT_PATH.parent.parent.parent  # src/preprocess -> src -> PROJECT
 REC_DIR = PROJECT_DIR / "recordings"
 
-def ask_open_movie(initialdir=REC_DIR, guess=True):
-    '''
-    Dialog to choose a movie. Can be image files or movie.
-    Returns Movie object.
-    '''
-    parser = OptionParser()
-    parser.add_option('--dir', dest='dir', help='initial directory', default=os.path.expanduser('~/Downloads'))
-    (options, args) = parser.parse_args()
-    initialdir = initialdir or options.dir
+# def ask_open_movie(initialdir=REC_DIR, guess=True):
+#     '''
+#     Dialog to choose a movie. Can be image files or movie.
+#     Returns Movie object.
+#     '''
+#     parser = OptionParser()
+#     parser.add_option('--dir', dest='dir', help='initial directory', default=os.path.expanduser('~/Downloads'))
+#     (options, args) = parser.parse_args()
+#     initialdir = initialdir or options.dir
 
-    root = tk.Tk()
-    root.withdraw()  # Hide the main window
-    filename = filedialog.askopenfilename(initialdir=initialdir, title='Choose a movie',
-                                          filetypes=[
-                                              ("Movies", "*.mp4 *.avi *.czi"),
-                                              ("Images", "*.tif *.tiff *.png *.jpg")
-                                          ])
-    root.destroy()
+#     from movie import CZIMovie, MovieFile, MovieFolder
 
-    # Check if it's an image or a movie
-    ext = os.path.splitext(filename)[1]
-    if (ext=='.mp4') or (ext=='.avi'):
-        movie = MovieFile(filename)
-    elif (ext=='.czi'):
-        movie = CZIMovie(filename)
-    else:
-        movie = MovieFolder(os.path.dirname(filename))
+#     root = tk.Tk()
+#     root.withdraw()  # Hide the main window
+#     filename = filedialog.askopenfilename(initialdir=initialdir, title='Choose a movie',
+#                                           filetypes=[
+#                                               ("Movies", "*.mp4 *.avi *.czi"),
+#                                               ("Images", "*.tif *.tiff *.png *.jpg")
+#                                           ])
+#     root.destroy()
 
-    # Get FPS and pixel size
-    if guess:
-        fps, pixelsize = guess_fps_and_pixelsize(movie.filename)
-    else:
-        fps, pixelsize = None, None
-    movie.fps = movie.fps or fps
-    movie.pixel_size = movie.pixel_size or pixelsize
+#     # Check if it's an image or a movie
+#     ext = os.path.splitext(filename)[1]
+#     if (ext=='.mp4') or (ext=='.avi'):
+#         movie = MovieFile(filename)
+#     elif (ext=='.czi'):
+#         movie = CZIMovie(filename)
+#     else:
+#         movie = MovieFolder(os.path.dirname(filename))
 
-    return movie
+#     # Get FPS and pixel size
+#     if guess:
+#         fps, pixelsize = guess_fps_and_pixelsize(movie.filename)
+#     else:
+#         fps, pixelsize = None, None
+#     movie.fps = movie.fps or fps
+#     movie.pixel_size = movie.pixel_size or pixelsize
+
+#     return movie
 
 def ask_open_image(initialdir=REC_DIR):
     '''
