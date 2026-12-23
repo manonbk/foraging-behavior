@@ -7,6 +7,7 @@ import os
 
 import matplotlib.pyplot as plt
 import pandas as pd
+import numpy as np
 
 from interface import ask_open_tracking_file, guess_or_ask_fps_and_pixelsize
 from trajectories.magic_loading import magic_load_trajectories, magic_save_trajectories
@@ -22,9 +23,9 @@ MIN_DIAMETER = 100  # um
 MASK_DIAMETER = 300  # um
 MAX_GAP_FRAMES = 10  # for interpolation
 UNIT = "um"
-width_window=(60,150)
-length_window=(100,200)
-SIZE=(80,155)
+width_window=(60,200)
+length_window=(80,250)
+SIZE=(90,155)
 
 
 def count_cells_per_frame(data, expected_frames):
@@ -82,29 +83,30 @@ def main():
     print("Saving ROI-filtered trajectories")
     magic_save_trajectories(data, filepath + "_ROI_filtered", ext)
 
-    # data=magic_load_trajectories(r"C:\Users\ISIR2026039\Desktop\recordings\20261207_single_cell\tracking\right_tracking_20.0_fps_1_um_ROI_filtered.tsv")
+    # data=magic_load_trajectories(r"C:\Users\manon\paramecium\recordings\20261217\tracking\tracking_linked_20.0_fps_1_um_ROI_filtered.tsv")
     # expected_frames = data["frame"].max() - data["frame"].min() + 1
     # # scale_lengths(data, 1, 20)
-    # filepath=r"C:\Users\ISIR2026039\Desktop\recordings\20261207_single_cell\tracking\right_tracking_20.0_fps_1_um"
+    # filepath=r"C:\Users\manon\paramecium\recordings\20261217\tracking\right_tracking_20.0_fps_1_um.tsv"
     # ext=".tsv"
     # fps, pixel_size=20,1
 
     print("Filter shape...")
-    initial_lignes=data.size
+    initial_lignes=len(data)
+    if "width" not in data.columns or "length" not in data.columns:
+        # Calcul des dimensions de la bounding box
+        dim1 = (data["bbox-0"] - data["bbox-2"]).abs()
+        dim2 = (data["bbox-1"] - data["bbox-3"]).abs()
+        data["width"] = np.minimum(dim1, dim2)
+        data["length"] = np.maximum(dim1, dim2)
     data = filter_shape(data, length=length_window, width=width_window)
-    filtered_len=data.size
+    filtered_len=len(data)
     print(f"Removed {initial_lignes-filtered_len} lines")
     print("Cell count after shape filtering : ")
     count_cells_per_frame(data, expected_frames)
+    magic_save_trajectories(data, filepath + "_shape_filtered", ext)
 
     print("Labelling segments..")
     data = clean.label_segments(data, MIN_DIAMETER)
-
-    # print("Removing segments of detections too big or too small...")
-    # data=clean.filter_width_length(data, width_window, length_window)
-    # print("Cell count after width length filtering : ")
-    # count_cells_per_frame(data, expected_frames)
-    # magic_save_trajectories(data, filepath + "_width_length_filtered", ext)
 
     data, masks = clean.remove_competing_segments(data)
     print("Cell counts after removing competing stationary segments:")
@@ -115,16 +117,24 @@ def main():
     )
     print("Cell counts after removing segments in dust masks:")
     count_cells_per_frame(data, expected_frames)
+    magic_save_trajectories(data, filepath + "_clean_v1", ext)
+
+    # data=magic_load_trajectories(r"C:\Users\manon\paramecium\recordings\20261217\tracking\right_tracking_20.0_fps_1_um_clean_v1.tsv")
+    # expected_frames = data["frame"].max() - data["frame"].min() + 1
+    # # scale_lengths(data, 1, 20)
+    # filepath=r"C:\Users\manon\paramecium\recordings\20261217\tracking\right_tracking_20.0_fps_1_um"
+    # ext=".tsv"
+    # fps, pixel_size=20,1
 
     print("Removing size-competing segments...")
     data = clean.remove_competing_size(data, SIZE)
     count_cells_per_frame(data, expected_frames)
     magic_save_trajectories(data, filepath + "_dust_cleaned", ext)
 
-    data = clean.enforce_one_id_per_frame(data)
-    print("Cell counts after enforcing one ID per frame:")
-    count_cells_per_frame(data, expected_frames)
-    magic_save_trajectories(data, filepath + "_cleaned", ext)
+    # data = clean.enforce_one_id_per_frame(data)
+    # print("Cell counts after enforcing one ID per frame:")
+    # count_cells_per_frame(data, expected_frames)
+    # magic_save_trajectories(data, filepath + "_cleaned", ext)
 
     print("Interpolating missing frames...")
     data = interpolate(data, MAX_GAP_FRAMES, 1 / fps)
@@ -132,13 +142,13 @@ def main():
     count_cells_per_frame(data, expected_frames)
     output_file = os.path.join(
         folder, f"tracking_dust_removed_{fps}_fps_{pixel_size}_um"
-        )
-    #output_file=r"C:\Users\ISIR2026039\Desktop\recordings\20261207_single_cell\tracking\right_tracking_20.0_fps_1_um_dust_removed_v2"
+    )
+    # output_file=r"C:\Users\manon\paramecium\recordings\20261217\tracking\right_tracking_20.0_fps_1_um_dust_removed"
     magic_save_trajectories(data, output_file, ext)
 
     #maybe recalculate features after everything
 
-    return output_file
+    return 
 
 
 if __name__ == "__main__":

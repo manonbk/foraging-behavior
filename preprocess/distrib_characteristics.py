@@ -14,8 +14,17 @@ data = data.replace([np.inf, -np.inf], np.nan).dropna()
     
 plt.figure(figsize=(8, 6))
 
-plt.hist2d(
-data["width"],
+
+if "width" not in data.columns or "length" not in data.columns:
+        # Calcul des dimensions de la bounding box
+        dim1 = (data["bbox-0"] - data["bbox-2"]).abs()
+        dim2 = (data["bbox-1"] - data["bbox-3"]).abs()
+        data["width"] = np.minimum(dim1, dim2)
+        data["length"] = np.maximum(dim1, dim2)
+
+data=data[data["width"]<200]
+data=data[data["length"]<400]
+plt.hist2d(data["width"],
         data["length"],
         bins=50,
         cmap="viridis"
